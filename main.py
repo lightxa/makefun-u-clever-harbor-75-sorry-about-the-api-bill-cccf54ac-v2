@@ -1,20 +1,15 @@
 """Sorry About the API Bill.
 
-A tiny entry that writes one apology for the API bill: the bill charges
-rent for every retry, the retries have run since midnight, and the
-eviction notice is pending.
-
-The program self-checks the entry against the competition gate
-(1 to 140 characters, at most 20 words, a single line, valid UTF-8,
-not whitespace only) before writing it to ``entry.txt`` inside the
-output folder (``/output`` by default, or wherever the
-``MAKEFUN_OUTPUT_DIR`` environment variable points).
+A tiny make.fun entry that writes one apology for the API bill:
+the bill charges rent for every retry, the retries have run since
+midnight, and the eviction notice is pending.
 
 Pure Python 3.13 standard library only. Deterministic, no network.
 """
 
 import os
 import sys
+from pathlib import Path
 
 ENTRY_TEXT = (
     "Your API bill arrived. It charges rent for every retry, "
@@ -25,63 +20,60 @@ MAX_CHARS = 140
 MAX_WORDS = 20
 
 
-def count_words(text):
-    """Count whitespace separated words in *text*."""
-    return len(text.split())
-
-
 def check_gate(text):
-    """Return a list of gate violations for *text* (empty means pass)."""
+    """Check the entry against the competition gate.
+
+    Returns a list of problems; an empty list means the text passes.
+    """
     problems = []
+    if not isinstance(text, str):
+        return ["entry is not text"]
     try:
         text.encode("utf-8")
     except UnicodeEncodeError:
-        problems.append("text is not valid UTF-8")
+        problems.append("entry is not valid UTF-8")
     if not text.strip():
-        problems.append("text is whitespace only")
+        problems.append("entry is blank")
     if len(text) < 1 or len(text) > MAX_CHARS:
         problems.append(
-            "length %d is outside the 1 to %d character gate"
-            % (len(text), MAX_CHARS)
+            "entry is %d characters, must be 1 to %d" % (len(text), MAX_CHARS)
         )
-    if count_words(text) > MAX_WORDS:
+    if len(text.split()) > MAX_WORDS:
         problems.append(
-            "word count %d exceeds the %d word cap"
-            % (count_words(text), MAX_WORDS)
+            "entry is %d words, at most %d allowed"
+            % (len(text.split()), MAX_WORDS)
         )
     if "\n" in text or "\r" in text:
-        problems.append("text must be a single line")
+        problems.append("entry must be a single line")
     return problems
 
 
 def resolve_output_dir():
     """Resolve the output directory from the environment."""
-    return os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    raw = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    return Path(raw)
 
 
-def write_entry(output_dir, text):
-    """Write *text* to entry.txt inside *output_dir* and return its path."""
-    os.makedirs(output_dir, exist_ok=True)
-    path = os.path.join(output_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-    return path
+def write_entry(output_dir, text=ENTRY_TEXT):
+    """Self-check the gate, then write the entry to entry.txt."""
+    problems = check_gate(text)
+    if problems:
+        raise ValueError("entry failed the gate: " + "; ".join(problems))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    target = output_dir / "entry.txt"
+    target.write_text(text + "\n", encoding="utf-8")
+    return target
 
 
 def main(argv=None):
-    """Self-check the entry, write it, and print a short summary."""
-    problems = check_gate(ENTRY_TEXT)
-    if problems:
-        for problem in problems:
-            print("gate failed: %s" % problem, file=sys.stderr)
-        return 1
+    """Write the entry and print a short summary."""
     output_dir = resolve_output_dir()
-    path = write_entry(output_dir, ENTRY_TEXT)
-    print("wrote %s" % path)
-    print("characters: %d" % len(ENTRY_TEXT))
-    print("words: %d" % count_words(ENTRY_TEXT))
+    target = write_entry(output_dir)
+    chars = len(ENTRY_TEXT)
+    words = len(ENTRY_TEXT.split())
+    print("Wrote %s (%d characters, %d words)" % (target, chars, words))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
